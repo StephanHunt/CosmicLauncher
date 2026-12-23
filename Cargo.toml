@@ -1,0 +1,42 @@
+[package]
+name = "cosmiclauncher"
+version = "1.0.0"
+edition = "2021"
+description = "Native Rust hub to install, verify, update, and launch Cosmic apps."
+
+[dependencies]
+eframe = "0.31"
+egui = "0.31"
+egui_extras = { version = "0.31", features = ["image"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+tokio = { version = "1", features = ["rt-multi-thread", "fs", "io-util", "process", "sync", "time", "macros"] }
+tokio-util = "0.7"
+futures-util = "0.3"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream", "gzip"] }
+url = "2"
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+semver = "1"
+chrono = { version = "0.4", features = ["serde"] }
+thiserror = "2"
+
+rusqlite = { version = "0.33", features = ["bundled"] }
+sha2 = "0.10"
+hex = "0.4"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+flate2 = "1"
+tar = "0.4"
+
+directories = "6"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tracing-appender = "0.2"
+async-trait = "0.1"
+
+[dev-dependencies]
+tempfile = "3"
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"

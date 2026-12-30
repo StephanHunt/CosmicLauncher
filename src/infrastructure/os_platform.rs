@@ -47,10 +47,7 @@ pub fn discover_executable_windows(
     version_dir: &Path,
     slug: &str,
 ) -> Result<PathBuf, LauncherError> {
-    let exact = version_dir.join(format!("{slug}.exe"));
-    if exact.is_file() {
-        return Ok(exact);
-    }
+    let target_name = format!("{slug}.exe");
 
     let is_valid_exe = |p: &Path| -> bool {
         if !p.is_file() {
@@ -60,44 +57,91 @@ pub fn discover_executable_windows(
             return false;
         };
         let lower = name.to_ascii_lowercase();
-        lower.ends_with(".exe") && !lower.contains("unins") && !lower.contains("setup")
+        lower.ends_with(".exe")
+            && !lower.contains("unins")
+            && !lower.contains("setup")
+            && !lower.contains("installer")
     };
 
-    if let Ok(entries) = std::fs::read_dir(version_dir) {
-        let mut candidates: Vec<PathBuf> = entries
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| is_valid_exe(p))
-            .collect();
-        candidates.sort();
-        if let Some(first) = candidates.into_iter().next() {
-            return Ok(first);
+    let is_helper_exe = |p: &Path| -> bool {
+        let Some(name) = p.file_name().and_then(|n| n.to_str()) else {
+            return false;
+        };
+        let lower = name.to_ascii_lowercase();
+        lower.contains("elevated")
+            || lower.contains("launcher")
+            || lower.contains("directlook")
+            || lower.contains("helper")
+            || lower.contains("updater")
+            || lower.contains("crash")
+    };
+
+    let mut dirs_by_depth: Vec<Vec<PathBuf>> = vec![vec![version_dir.to_path_buf()]];
+    for _depth in 0..2 {
+        let mut next_level = Vec::new();
+        if let Some(current_level) = dirs_by_depth.last() {
+            for dir in current_level {
+                if let Ok(entries) = std::fs::read_dir(dir) {
+                    let mut subdirs: Vec<PathBuf> = entries
+                        .flatten()
+                        .map(|e| e.path())
+                        .filter(|p| p.is_dir())
+                        .collect();
+                    subdirs.sort();
+                    next_level.extend(subdirs);
+                }
+            }
         }
+        if next_level.is_empty() {
+            break;
+        }
+        dirs_by_depth.push(next_level);
     }
 
-    if let Ok(entries) = std::fs::read_dir(version_dir) {
-        let mut subdirs: Vec<PathBuf> = entries
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| p.is_dir())
-            .collect();
-        subdirs.sort();
-        for sub in subdirs {
-            let sub_exact = sub.join(format!("{slug}.exe"));
-            if sub_exact.is_file() {
-                return Ok(sub_exact);
-            }
-            if let Ok(sub_entries) = std::fs::read_dir(&sub) {
-                let mut candidates: Vec<PathBuf> = sub_entries
+    let collect_valid_exes = |level: &[PathBuf]| -> Vec<PathBuf> {
+        let mut candidates = Vec::new();
+        for dir in level {
+            if let Ok(entries) = std::fs::read_dir(dir) {
+                let mut dir_exes: Vec<PathBuf> = entries
                     .flatten()
                     .map(|e| e.path())
                     .filter(|p| is_valid_exe(p))
                     .collect();
-                candidates.sort();
-                if let Some(first) = candidates.into_iter().next() {
-                    return Ok(first);
-                }
+                dir_exes.sort();
+                candidates.extend(dir_exes);
             }
+        }
+        candidates
+    };
+
+    let levels_exes: Vec<Vec<PathBuf>> = dirs_by_depth
+        .iter()
+        .map(|level| collect_valid_exes(level))
+        .collect();
+
+    // 1. Exact case-insensitive <slug>.exe match (shallowest depth first).
+    for exes in &levels_exes {
+        if let Some(found) = exes.iter().find(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .map(|n| n.eq_ignore_ascii_case(&target_name))
+                .unwrap_or(false)
+        }) {
+            return Ok(found.clone());
+        }
+    }
+
+    // 2. First valid non-helper .exe (shallowest depth first).
+    for exes in &levels_exes {
+        if let Some(found) = exes.iter().find(|p| !is_helper_exe(p)) {
+            return Ok(found.clone());
+        }
+    }
+
+    // 3. First valid .exe fallback (shallowest depth first).
+    for exes in levels_exes {
+        if let Some(found) = exes.into_iter().next() {
+            return Ok(found);
         }
     }
 

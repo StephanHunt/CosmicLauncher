@@ -79,13 +79,6 @@ impl HubClient {
     }
 
     pub async fn cache_app_icon(&self, app: &AppEntry) -> Result<PathBuf, LauncherError> {
-        let target = self.paths.icon_path(&app.slug);
-        if let Ok(meta) = std::fs::metadata(&target) {
-            if meta.len() > 0 {
-                return Ok(target);
-            }
-        }
-
         let icon = app.icon.trim();
         if icon.is_empty() {
             return Err(LauncherError::Network("Empty icon URL".to_string()));
@@ -97,7 +90,16 @@ impl HubClient {
             icon.to_string()
         };
 
-        StrictVerifier::validate_url_static(&full_url)?;
+        StrictVerifier::validate_icon_url_static(&full_url)?;
+
+        let target = self.paths.icon_path(&app.slug);
+        let url_meta = target.with_extension("url");
+        if let Ok(meta) = std::fs::metadata(&target) {
+            let cached_url = std::fs::read_to_string(&url_meta).unwrap_or_default();
+            if meta.len() > 0 && cached_url.trim() == full_url {
+                return Ok(target);
+            }
+        }
 
         let resp = self
             .client
@@ -131,6 +133,7 @@ impl HubClient {
         tokio::fs::write(&tmp, &bytes).await?;
         let _ = tokio::fs::remove_file(&target).await;
         tokio::fs::rename(&tmp, &target).await?;
+        let _ = tokio::fs::write(&url_meta, &full_url).await;
 
         Ok(target)
     }

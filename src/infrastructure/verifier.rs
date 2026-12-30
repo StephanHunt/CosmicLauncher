@@ -15,11 +15,19 @@ pub const ALLOWED_DOWNLOAD_HOSTS: &[&str] = &[
     "cosmiclauncher.febrix.workers.dev",
 ];
 
+pub const ALLOWED_ICON_HOSTS: &[&str] = &[
+    "github.com",
+    "objects.githubusercontent.com",
+    "release-assets.githubusercontent.com",
+    "raw.githubusercontent.com",
+    "cosmiclauncher.febrix.workers.dev",
+];
+
 #[derive(Debug, Default, Clone, Copy)]
 pub struct StrictVerifier;
 
 impl StrictVerifier {
-    pub fn validate_url_static(raw_url: &str) -> Result<Url, LauncherError> {
+    fn validate_url_against_hosts(raw_url: &str, allowed: &[&str]) -> Result<Url, LauncherError> {
         let parsed =
             Url::parse(raw_url).map_err(|_| LauncherError::UntrustedUrl(raw_url.to_string()))?;
 
@@ -32,14 +40,19 @@ impl StrictVerifier {
             .map(str::to_ascii_lowercase)
             .ok_or_else(|| LauncherError::UntrustedUrl(raw_url.to_string()))?;
 
-        if !ALLOWED_DOWNLOAD_HOSTS
-            .iter()
-            .any(|allowed| *allowed == host)
-        {
+        if !allowed.iter().any(|h| *h == host) {
             return Err(LauncherError::UntrustedUrl(host));
         }
 
         Ok(parsed)
+    }
+
+    pub fn validate_url_static(raw_url: &str) -> Result<Url, LauncherError> {
+        Self::validate_url_against_hosts(raw_url, ALLOWED_DOWNLOAD_HOSTS)
+    }
+
+    pub fn validate_icon_url_static(raw_url: &str) -> Result<Url, LauncherError> {
+        Self::validate_url_against_hosts(raw_url, ALLOWED_ICON_HOSTS)
     }
 }
 

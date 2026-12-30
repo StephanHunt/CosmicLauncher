@@ -12,7 +12,7 @@
 
 <p>
   <strong>The native Rust hub to install, verify, update, and launch every Cosmic desktop app.</strong><br />
-  <sub>One lightweight control center for <strong>Febre</strong>, <strong>CosmicFiles</strong>, and future releases — strict SHA-256 verification, atomic switching, zero Electron bloat, zero telemetry.</sub>
+  <sub>One lightweight control center for <strong>Febre</strong>, <strong>CosmicFiles</strong>, and <strong>Zentra</strong> — strict SHA-256 verification, atomic switching, zero Electron bloat, zero telemetry.</sub>
 </p>
 
 <p>

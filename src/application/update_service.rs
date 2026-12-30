@@ -81,9 +81,20 @@ pub fn select_artifact_for_platform<'a>(
     os: OsPlatform,
     arch: &str,
 ) -> Option<&'a ReleaseArtifact> {
+    let is_ignored_file = |filename: &str| -> bool {
+        let lower = filename.to_ascii_lowercase();
+        lower.contains("sha256sum")
+            || lower.ends_with(".txt")
+            || lower.ends_with(".sha256")
+            || lower.ends_with(".sig")
+            || lower.ends_with(".asc")
+            || lower.ends_with(".json")
+    };
+
     let candidates: Vec<&ReleaseArtifact> = artifacts
         .iter()
         .filter(|a| a.platform == os || a.platform == OsPlatform::Universal)
+        .filter(|a| !is_ignored_file(&a.filename))
         .collect();
 
     if candidates.is_empty() {
@@ -113,6 +124,15 @@ pub fn select_artifact_for_platform<'a>(
         }
     };
 
+    let is_non_installer = |filename: &str| -> u8 {
+        let lower = filename.to_ascii_lowercase();
+        if lower.contains("setup") || lower.contains("installer") {
+            0
+        } else {
+            1
+        }
+    };
+
     let format_score = |filename: &str| -> u8 {
         let lower = filename.to_ascii_lowercase();
         if lower.ends_with(".zip")
@@ -131,8 +151,9 @@ pub fn select_artifact_for_platform<'a>(
     candidates.into_iter().max_by_key(|a| {
         (
             arch_score(&a.filename),
-            u8::from(a.recommended),
+            is_non_installer(&a.filename),
             format_score(&a.filename),
+            u8::from(a.recommended),
         )
     })
 }

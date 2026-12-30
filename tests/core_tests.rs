@@ -9,6 +9,7 @@ use cosmiclauncher::domain::entities::{CurrentPointer, HubCatalogResponse, Relea
 use cosmiclauncher::domain::enums::{AppStatus, OsPlatform, ReleaseChannel};
 use cosmiclauncher::domain::errors::LauncherError;
 use cosmiclauncher::domain::ports::{ArchivePort, StorePort, VerifierPort};
+use cosmiclauncher::domain::seed::default_seed_catalog;
 use cosmiclauncher::infrastructure::archive::SafeArchiveExtractor;
 use cosmiclauncher::infrastructure::os_platform::discover_executable_windows;
 use cosmiclauncher::infrastructure::paths::LauncherPaths;
@@ -387,4 +388,97 @@ fn library_filter_excludes_self_cosmiclauncher() {
     let lib = filter_library_apps(&parsed.apps);
     let slugs: Vec<&str> = lib.iter().map(|a| a.slug.as_str()).collect();
     assert_eq!(slugs, vec!["febre", "cosmicfiles"]);
+}
+
+#[test]
+fn icon_url_allowlist_permits_github_raw_while_download_allowlist_blocks_it() {
+    let raw_icon_url =
+        "https://raw.githubusercontent.com/StephanHunt/Zentra/main/resources/icons/zentra.png";
+    assert!(StrictVerifier::validate_icon_url_static(raw_icon_url).is_ok());
+    assert!(matches!(
+        StrictVerifier::validate_url_static(raw_icon_url),
+        Err(LauncherError::UntrustedUrl(_))
+    ));
+}
+
+#[test]
+fn artifact_selection_prefers_portable_zip_over_setup_exe_and_ignores_checksums() {
+    let setup_exe = ReleaseArtifact {
+        id: "setup".to_string(),
+        filename: "Zentra-1.0.0-Setup.exe".to_string(),
+        platform: OsPlatform::Windows,
+        url: "https://github.com/StephanHunt/Zentra/releases/download/v1.0/Zentra-1.0.0-Setup.exe"
+            .to_string(),
+        size_label: "136.13 MB".to_string(),
+        sha256: String::new(),
+        recommended: true,
+        description: None,
+    };
+    let portable_zip = ReleaseArtifact {
+        id: "zip".to_string(),
+        filename: "Zentra-win32-x64-1.0.0.zip".to_string(),
+        platform: OsPlatform::Windows,
+        url: "https://github.com/StephanHunt/Zentra/releases/download/v1.0/Zentra-win32-x64-1.0.0.zip"
+            .to_string(),
+        size_label: "151.46 MB".to_string(),
+        sha256: String::new(),
+        recommended: false,
+        description: None,
+    };
+    let checksums = ReleaseArtifact {
+        id: "sums".to_string(),
+        filename: "SHA256SUMS.txt".to_string(),
+        platform: OsPlatform::Universal,
+        url: "https://github.com/StephanHunt/Zentra/releases/download/v1.0/SHA256SUMS.txt"
+            .to_string(),
+        size_label: "182 B".to_string(),
+        sha256: String::new(),
+        recommended: true,
+        description: None,
+    };
+    let list = vec![setup_exe, portable_zip, checksums];
+
+    let picked =
+        select_artifact_for_platform(&list, OsPlatform::Windows, "x86_64").expect("win pick");
+    assert_eq!(picked.filename, "Zentra-win32-x64-1.0.0.zip");
+}
+
+#[test]
+fn discover_executable_windows_handles_cosmicfiles_helpers_and_zentra_nested_dir() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+
+    let cf_dir = tmp.path().join("cosmicfiles");
+    fs::create_dir_all(&cf_dir).expect("cf mkdir");
+    fs::write(cf_dir.join("CosmicFiles.exe"), b"main").expect("main exe");
+    fs::write(cf_dir.join("directlook.exe"), b"helper").expect("directlook");
+    fs::write(cf_dir.join("cosmicfiles-elevated.exe"), b"helper").expect("elevated");
+    fs::write(cf_dir.join("cosmicfiles-launcher.exe"), b"helper").expect("launcher");
+    let cf_found = discover_executable_windows(&cf_dir, "cosmicfiles").expect("cf discover");
+    assert_eq!(
+        cf_found.file_name().and_then(|n| n.to_str()),
+        Some("CosmicFiles.exe")
+    );
+
+    let z_dir = tmp.path().join("zentra");
+    fs::create_dir_all(z_dir.join("Zentra-win32-x64")).expect("z mkdir");
+    fs::write(z_dir.join("Zentra-1.0.0-Setup.exe"), b"setup").expect("setup exe");
+    fs::write(z_dir.join("Zentra-win32-x64").join("Zentra.exe"), b"main").expect("zentra exe");
+    let z_found = discover_executable_windows(&z_dir, "zentra").expect("z discover");
+    assert_eq!(
+        z_found.file_name().and_then(|n| n.to_str()),
+        Some("Zentra.exe")
+    );
+}
+
+#[test]
+fn seed_catalog_includes_febre_cosmicfiles_and_zentra() {
+    let seed = default_seed_catalog();
+    let all_slugs: Vec<&str> = seed.iter().map(|a| a.slug.as_str()).collect();
+    assert_eq!(
+        all_slugs,
+        vec!["cosmiclauncher", "febre", "cosmicfiles", "zentra"]
+    );
+    let lib = filter_library_apps(&seed);
+    let lib_slugs: Vec<&str> = lib.iter().map(|a| a.slug.as_str()).collect();
+    assert_eq!(lib_slugs, vec!["febre", "cosmicfiles", "zentra"]);
 }

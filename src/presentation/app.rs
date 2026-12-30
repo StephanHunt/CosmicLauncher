@@ -189,12 +189,8 @@ impl CosmicLauncherApp {
                     self.disk_free = bytes;
                 }
                 AppEvent::IconCached { slug, path } => {
-                    if let std::collections::hash_map::Entry::Vacant(e) =
-                        self.icon_textures.entry(slug)
-                    {
-                        if let Some(tex) = load_texture_from_path(ctx, e.key(), &path) {
-                            e.insert(tex);
-                        }
+                    if let Some(tex) = load_texture_from_path(ctx, &slug, &path) {
+                        self.icon_textures.insert(slug, tex);
                     }
                 }
                 AppEvent::DownloadProgress {

@@ -39,14 +39,17 @@ impl CatalogSyncService {
                 from_cache = res.from_cache;
                 res.apps
             }
-            Err(err) => {
+            Err(_err) => {
                 offline = true;
                 match self.hub.read_cached_catalog() {
                     Ok(cached) => {
                         from_cache = true;
                         cached
                     }
-                    Err(_) => return Err(err),
+                    Err(_) => {
+                        from_cache = false;
+                        crate::domain::seed::default_seed_catalog()
+                    }
                 }
             }
         };
